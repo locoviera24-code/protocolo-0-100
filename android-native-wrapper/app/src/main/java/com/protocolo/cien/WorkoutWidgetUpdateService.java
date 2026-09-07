@@ -34,6 +34,10 @@ public final class WorkoutWidgetUpdateService {
 
     private WorkoutWidgetUpdateService() {}
 
+    static boolean hasInvalidData(JSONObject state) {
+        return state != null && "invalid-data".equals(state.optString("status", ""));
+    }
+
     public static void updateAll(Context context) {
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
         ComponentName component = new ComponentName(context, WorkoutWidgetProvider.class);
@@ -66,6 +70,7 @@ public final class WorkoutWidgetUpdateService {
     static JSONObject readStateJson(Context context) {
         JSONObject json = WorkoutNativeRepository.readWidgetSnapshot(context);
         if (json.length() > 0) {
+            if (hasInvalidData(json)) return json;
             if (!todayDate().equals(json.optString("date", todayDate()))) return jsonForTodayFromSource(json);
             return json;
         }
@@ -78,9 +83,16 @@ public final class WorkoutWidgetUpdateService {
 
     private static RemoteViews buildViews(Context context, AppWidgetManager manager, int widgetId, WidgetState state) {
         int kind = selectLayout(manager.getAppWidgetOptions(widgetId));
-        int layout = kind == LAYOUT_COMPACT ? R.layout.widget_workout_compact
-                : kind == LAYOUT_STANDARD ? R.layout.widget_workout_standard : R.layout.widget_workout_expanded;
-        RemoteViews views = new RemoteViews(context.getPackageName(), layout);
+        int layout = widgetLayout(kind, state.invalidData);
+        RemoteViews views = new RemoteViews(state.invalidData ? "android" : context.getPackageName(), layout);
+
+        if (state.invalidData) {
+            views.setTextViewText(android.R.id.text1, state.actionStatus);
+            views.setTextColor(android.R.id.text1, 0xFFFFFFFF);
+            views.setInt(android.R.id.text1, "setBackgroundColor", 0xFF101B2B);
+            views.setOnClickPendingIntent(android.R.id.text1, openIntent(context, MainActivity.ACTION_OPEN_TODAY_WORKOUT, ""));
+            return views;
+        }
 
         views.setTextViewText(R.id.widgetCurrentExercise, "Elegir · " + state.currentExerciseName);
         views.setTextViewText(R.id.widgetSetStats, state.setStatsText);
@@ -146,6 +158,13 @@ public final class WorkoutWidgetUpdateService {
             views.setTextViewText(R.id.widgetProgress, state.progressText);
         }
         return views;
+    }
+
+    static int widgetLayout(int kind, boolean invalidData) {
+        // Distinct layout IDs force reinflation on both entering and leaving error state.
+        if (invalidData) return android.R.layout.simple_list_item_1;
+        return kind == LAYOUT_COMPACT ? R.layout.widget_workout_compact
+                : kind == LAYOUT_STANDARD ? R.layout.widget_workout_standard : R.layout.widget_workout_expanded;
     }
 
     static int selectLayout(Bundle options) {
@@ -214,6 +233,7 @@ public final class WorkoutWidgetUpdateService {
     }
 
     static String applyDirectAction(Context context, JSONObject state, String action) {
+        if (hasInvalidData(state)) return "invalid-context";
         if (!isDirectAction(action)) return "unhandled";
         if ("rest".equals(state.optString("type", "workout"))) {
             put(state, "lastWidgetActionText", "Hoy toca descanso. La recuperacion tambien cuenta.");
@@ -1233,11 +1253,21 @@ public final class WorkoutWidgetUpdateService {
         long nativeRevision;
         boolean canUndo;
         boolean requiresEditor;
+        boolean invalidData;
         double weightStep;
         String weightStepLabel;
 
         static WidgetState fromJson(JSONObject json) {
             WidgetState state = new WidgetState();
+            state.invalidData = hasInvalidData(json);
+            if (state.invalidData) {
+                state.title = "Entrenamiento no disponible";
+                state.actionStatus = "No se puede leer este entrenamiento. Abri la app para revisarlo.";
+                state.currentExerciseId = "";
+                state.currentExerciseName = "";
+                state.type = "unavailable";
+                return state;
+            }
             state.title = opt(json, "title", "Entrenamiento de hoy");
             state.nativeRevision = WorkoutNativeRepository.revision(json);
             state.type = opt(json, "type", "workout");
@@ -1313,6 +1343,7 @@ public final class WorkoutWidgetUpdateService {
         }
 
         void applyNativeControl(JSONObject control) {
+            if (invalidData) { canUndo = false; timerEnabled = false; return; }
             JSONObject flags = control == null ? null : control.optJSONObject("featureFlags");
             timerEnabled = flags != null && flags.optBoolean("nativeRestTimer", false);
             JSONObject timer = control == null ? null : control.optJSONObject("timer");
