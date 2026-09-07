@@ -351,8 +351,8 @@ globalThis.PRECACHE_MANIFEST=Object.freeze({
     },
     {
       "url": "./workout-features.js",
-      "bytes": 199557,
-      "sha256": "9763cd525254d3d1afbc42de9f01618fa8bc87ff5eccf7af2e705e734cad7c08"
+      "bytes": 200881,
+      "sha256": "c21f6354293bd6fd1596a8f39990c8ac1d6c15f7ac1a36d389cb4098f0e61b69"
     },
     {
       "url": "./workout-metrics.js",

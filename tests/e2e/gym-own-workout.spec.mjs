@@ -94,6 +94,7 @@ test('plan iniciado conserva snapshot y biblioteca personalizada funciona sin gu
   });
   await page.reload();await waitForAppReady(page,{features:['WORKOUT_FEATURES']});
   await expect(page.locator('#todayWorkoutTitle')).toContainText('Torso A');
+  await expect(page.locator('#quickWorkoutContext')).toContainText('Torso A');
   expect(JSON.parse((await snapshot(page)).workoutSessions)[0]).toEqual(original);
   expect(await page.evaluate(()=>window.WORKOUT_FEATURES.buildWorkoutWidgetState().routineName)).toBe('Torso A');
   // A synthetic pre-existing custom library entry, not a new creation UI.
@@ -114,13 +115,16 @@ test('plan iniciado conserva snapshot y biblioteca personalizada funciona sin gu
 test('sesion vacia valida no usa el plan y corrupcion bloquea lectura y finalizacion sin reparar',async({page})=>{
   await openGym(page);await page.locator('#startTodayWorkoutBtn').click();
   const errors=[];page.on('pageerror',error=>errors.push(error.message));
-  for(const value of [[],null,{},'missing']){
-    await page.evaluate(async value=>{
+  for(const sample of [{exercises:[]},{exercises:null},{exercises:{}},{exercises:'missing'},{exercises:[],muscles:{}},{exercises:[],muscles:'Pecho'}]){
+    await page.evaluate(async sample=>{
       const w=window.WORKOUT_FEATURES,sessions=window.WORKOUT_STORE.read(w.keys.workoutSessions,[]);
-      if(value==='missing')delete sessions[0].exercises;else sessions[0].exercises=value;
-      sessions[0].routine.muscles=[];
+      if(sample.exercises==='missing')delete sessions[0].exercises;else sessions[0].exercises=sample.exercises;
+      sessions[0].routine.name='NO DEBE FILTRARSE';
+      sessions[0].routine.muscles='muscles' in sample?sample.muscles:['NO-DEBE-FILTRARSE'];
+      const plan=w.getWeeklyWorkoutPlan();plan.monday.name='PLAN TAMPOCO';plan.monday.muscles=['PLAN-NO'];
+      window.APP_REPOSITORIES.workout.set(w.keys.weeklyWorkoutPlan,plan);
       window.APP_REPOSITORIES.workout.set(w.keys.workoutSessions,sessions);await window.APP_DATA.flush();
-    },value);
+    },sample);
     const before=(await snapshot(page)).workoutSessions;
     await page.reload();await waitForAppReady(page,{features:['WORKOUT_FEATURES']});
     await expect(page.locator('#ownWorkoutEmpty')).toBeVisible();
@@ -128,12 +132,44 @@ test('sesion vacia valida no usa el plan y corrupcion bloquea lectura y finaliza
     await expect(page.locator('#nextQuickExerciseBtn')).toBeDisabled();
     const state=await page.evaluate(()=>window.WORKOUT_FEATURES.getQuickWorkoutState());
     expect(state.exercises).toEqual([]);
-    if(!Array.isArray(value)){
+    if(!Array.isArray(sample.exercises)||'muscles' in sample){
       await expect(page.locator('#ownWorkoutEmptyMessage')).toContainText('No se puede leer');
+      await expect(page.locator('#todayWorkoutSummary')).toContainText('No se puede leer');
+      await expect(page.locator('#todayWorkoutTitle')).not.toContainText('NO DEBE');
+      await expect(page.locator('#startTodayWorkoutBtn')).toBeHidden();
+      await expect(page.locator('#openQuickLoggerBtn')).toBeHidden();
+      await expect(page.locator('#addOwnExerciseBtn')).toBeHidden();
       expect(await page.evaluate(()=>window.WORKOUT_FEATURES.finishWorkoutPayload().reason)).toBe('invalid-session');
-      expect(await page.evaluate(()=>window.WORKOUT_FEATURES.buildWorkoutWidgetState().workoutSession)).toBeNull();
+      const widget=await page.evaluate(()=>window.WORKOUT_FEATURES.buildWorkoutWidgetState());
+      expect(widget.workoutSession).toBeNull();expect(widget.status).toBe('invalid-data');
+      expect(JSON.stringify(widget)).not.toMatch(/NO DEBE FILTRARSE|NO-DEBE-FILTRARSE|PLAN TAMPOCO|PLAN-NO|Ajusta reps|Toca Guardar/);
     }
     expect((await snapshot(page)).workoutSessions).toEqual(before);
   }
   expect(errors).toEqual([]);
+});
+
+test('nombre vacio usa presentacion local y rutina ausente no se reconstruye desde plan',async({page})=>{
+  await openGym(page);await page.locator('#startTodayWorkoutBtn').click();
+  await page.evaluate(async()=>{
+    const w=window.WORKOUT_FEATURES,sessions=window.WORKOUT_STORE.read(w.keys.workoutSessions,[]),plan=w.getWeeklyWorkoutPlan();
+    sessions[0].routine.name='';plan.monday.name='Push';
+    window.APP_REPOSITORIES.workout.set(w.keys.workoutSessions,sessions);
+    window.APP_REPOSITORIES.workout.set(w.keys.weeklyWorkoutPlan,plan);await window.APP_DATA.flush();
+  });
+  await page.reload();await waitForAppReady(page,{features:['WORKOUT_FEATURES']});
+  await expect(page.locator('#todayWorkoutTitle')).toContainText('Entrenamiento');
+  await expect(page.locator('#quickWorkoutContext')).toContainText('Entrenamiento ·');
+  await expect(page.locator('#quickWorkoutContext')).not.toContainText('Push');
+  expect(await page.evaluate(()=>window.WORKOUT_FEATURES.buildWorkoutWidgetState().routineName)).toBe('Entrenamiento');
+  await page.evaluate(async()=>{
+    const w=window.WORKOUT_FEATURES,sessions=window.WORKOUT_STORE.read(w.keys.workoutSessions,[]);delete sessions[0].routine;
+    window.APP_REPOSITORIES.workout.set(w.keys.workoutSessions,sessions);await window.APP_DATA.flush();
+  });
+  const before=await snapshot(page);
+  expect(await page.evaluate(()=>window.WORKOUT_FEATURES.addManualExercisePayload({name:'Press de banca',rememberForWeekday:true,saveToLibrary:true}).reason)).toBe('invalid-session');
+  expect(await snapshot(page)).toEqual(before);
+  await page.reload();await waitForAppReady(page,{features:['WORKOUT_FEATURES']});
+  await expect(page.locator('#ownWorkoutEmptyMessage')).toContainText('No se puede leer');
+  expect(await snapshot(page)).toEqual(before);
 });

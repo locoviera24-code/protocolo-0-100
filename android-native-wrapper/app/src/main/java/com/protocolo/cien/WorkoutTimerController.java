@@ -25,6 +25,7 @@ public final class WorkoutTimerController {
     private WorkoutTimerController() {}
 
     public static synchronized boolean handleAction(Context context, String action) {
+        if (WorkoutWidgetUpdateService.hasInvalidData(WorkoutWidgetUpdateService.readStateJson(context))) return true;
         if (!NativeWorkoutControlRepository.featureEnabled(context, "nativeRestTimer")) return false;
         JSONObject timer = currentState(context);
         if (ACTION_TIMER_START.equals(action)) {

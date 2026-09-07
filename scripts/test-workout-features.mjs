@@ -207,21 +207,55 @@ assert.equal(normalDayWorkout.buildWorkoutWidgetState().weeklyWorkoutPlan.monday
 for(const value of [[],undefined,null,{}]){
   const sample=createContext(),w=sample.context.WORKOUT_FEATURES;
   const session=w.startWorkoutPayload().session;
-  session.exercises=value;session.routine.muscles=[];
+  session.exercises=value;
+  session.routine.name='NO DEBE FILTRARSE';session.routine.muscles=['NO-DEBE-FILTRARSE'];
+  const plan=w.getWeeklyWorkoutPlan();plan.monday.name='PLAN TAMPOCO';plan.monday.muscles=['PLAN-NO'];
+  sample.store.set(w.keys.weeklyWorkoutPlan,JSON.stringify(plan));
   sample.store.set(w.keys.workoutSessions,JSON.stringify([session]));
   const before=sample.store.get(w.keys.workoutSessions);
   const state=w.getQuickWorkoutState(),widget=w.buildWorkoutWidgetState();
   assert.equal(state.exercises.length,0);assert.equal(widget.exercises.length,0);
-  assert.equal(widget.muscles.length,0);assert.equal(widget.currentExerciseId,'');
+  assert.equal(widget.currentExerciseId,'');
   if(!Array.isArray(value)){
     assert.equal(state.error,'invalid-session');assert.equal(widget.workoutSession,null);
-    assert.equal(widget.status,'sin iniciar');
+    assert.equal(widget.status,'invalid-data');assert.equal(widget.type,'unavailable');
+    for(const key of ['currentExerciseId','currentExerciseName','routineName'])assert.equal(widget[key],'');
+    for(const key of ['currentSets','exercises','muscles'])assert.equal(widget[key].length,0);
+    for(const key of ['currentExerciseSets','currentMuscleSets','totalExercises','totalSets','totalVolume'])assert.equal(widget[key],0);
+    assert.doesNotMatch(JSON.stringify(widget),/NO DEBE FILTRARSE|NO-DEBE-FILTRARSE|PLAN TAMPOCO|PLAN-NO|Ajusta reps|Toca Guardar/);
     assert.equal(w.startWorkoutPayload().reason,'invalid-session');
     assert.equal(w.addManualExercisePayload({startMode:'own',name:'Press de banca'}).reason,'invalid-session');
     assert.equal(w.finishWorkoutPayload().reason,'invalid-session');
     assert.equal(w.replaceSessionPayload(session).reason,'invalid-session');
-  }else assert.equal(state.error,null);
+  }else {assert.equal(state.error,null);assert.equal(widget.muscles[0],'NO-DEBE-FILTRARSE');}
   assert.equal(sample.store.get(w.keys.workoutSessions),before,'No reparar ni reescribir datos durante lectura');
+}
+
+for(const muscles of [{},'Pecho']){
+  const sample=createContext(),w=sample.context.WORKOUT_FEATURES,session=w.startWorkoutPayload().session;
+  session.exercises=[];session.routine.name='Sesión corrupta';session.routine.muscles=muscles;
+  sample.store.set(w.keys.workoutSessions,JSON.stringify([session]));
+  const before=sample.store.get(w.keys.workoutSessions);
+  assert.equal(w.getQuickWorkoutState().error,'invalid-session');
+  assert.equal(w.buildWorkoutWidgetState().status,'invalid-data');
+  assert.equal(w.startWorkoutPayload().reason,'invalid-session');
+  assert.equal(w.addManualExercisePayload({name:'Press de banca'}).reason,'invalid-session');
+  assert.equal(sample.store.get(w.keys.workoutSessions),before);
+}
+{
+  const sample=createContext(),w=sample.context.WORKOUT_FEATURES,session=w.startWorkoutPayload().session;
+  const plan=w.getWeeklyWorkoutPlan();plan.monday.name='Push';sample.store.set(w.keys.weeklyWorkoutPlan,JSON.stringify(plan));
+  session.routine.name='';sample.store.set(w.keys.workoutSessions,JSON.stringify([session]));
+  assert.equal(w.buildWorkoutWidgetState().routineName,'Entrenamiento');
+  assert.match(w.getQuickWorkoutState().title,/Entrenamiento$/);
+  for(const routine of [undefined,null,'Push',[]]){
+    session.routine=routine;sample.store.set(w.keys.workoutSessions,JSON.stringify([session]));
+    const before=sample.store.get(w.keys.workoutSessions),library=JSON.stringify(w.getExerciseLibrary());
+    assert.equal(w.addManualExercisePayload({name:'Press de banca',saveToLibrary:true,rememberForWeekday:true}).reason,'invalid-session');
+    assert.equal(sample.store.get(w.keys.workoutSessions),before);
+    assert.equal(JSON.stringify(w.getExerciseLibrary()),library);
+    assert.equal(w.getWeeklyWorkoutPlan().monday.name,'Push');
+  }
 }
 
 const widgetState = workout.buildWorkoutWidgetState('2026-06-22');

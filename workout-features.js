@@ -546,9 +546,15 @@
     const snapshot=taxonomy.snapshotFor({exercise,definition,capturedAt});
     return {...clone(exercise),primaryMuscles:[...snapshot.primaryMuscles],secondaryMuscles:[...snapshot.secondaryMuscles],muscleTaxonomyVersion:snapshot.taxonomyVersion,classificationStatus:snapshot.classificationStatus,classificationSource:snapshot.classificationSource,classificationConfidence:snapshot.classificationConfidence,muscleClassificationNeedsReview:snapshot.classificationStatus==='needs-review',muscleClassificationSnapshot:snapshot};
   }
-  function invalidSession(session){return !!session&&!Array.isArray(session.exercises);}
+  function invalidSession(session){
+    if(!session)return false;
+    const routine=session.routine;
+    return !Array.isArray(session.exercises)||!routine||typeof routine!=='object'||Array.isArray(routine)
+      ||('muscles' in routine&&!Array.isArray(routine.muscles));
+  }
+  function sessionRoutineName(session){return typeof session?.routine?.name==='string'&&session.routine.name.trim()?session.routine.name:'Entrenamiento';}
   function sessionExercises(session,plan){
-    return session?(Array.isArray(session.exercises)?session.exercises:[]):(Array.isArray(plan?.exercises)?plan.exercises:[]);
+    return session?(!invalidSession(session)?session.exercises:[]):(Array.isArray(plan?.exercises)?plan.exercises:[]);
   }
   function sessionDataError(){return {ok:false,reason:'invalid-session',message:'No se puede leer este entrenamiento. Revisá los datos antes de continuar.'};}
   function createSession(date,plan,{empty=false}={}){
@@ -605,7 +611,7 @@
     const next=normalizeSessionSetWrites(session); next.summary=sessionSummary(next); replaceSession(next); return {ok:true,session:clone(next)};
   }
   function currentExercise(session){
-    if(!session || !Array.isArray(session.exercises)||!session.exercises.length) return null;
+    if(!session || invalidSession(session)||!session.exercises.length) return null;
     const byId=currentQuickExerciseId ? session.exercises.find(x=>x.id===currentQuickExerciseId || x.exerciseId===currentQuickExerciseId) : null;
     if(byId) return byId;
     return session.exercises[Math.min(session.currentExerciseIndex||0,session.exercises.length-1)] || session.exercises.find(x=>!x.completed) || session.exercises[0];
@@ -1008,13 +1014,14 @@
     if(ownButton)ownButton.hidden=!canStartOwn;
     if(ownHelp)ownHelp.hidden=!canStartOwn;
     if(!title||!subtitle||!list||!progress) return;
-    title.textContent=`${plan.weekday} — ${session?(session.routine?.name||'Entrenamiento'):plan.name}`;
-    subtitle.textContent=session?(session.routine?.muscles||[]).join(' · '):plan.type==='rest'?plan.message:(plan.muscles||[]).join(' · ');
     if(invalidSession(session)){
+      title.textContent='Entrenamiento no disponible';
       subtitle.textContent=sessionDataError().message;list.replaceChildren();progress.replaceChildren();
       if(startButton)startButton.hidden=true;if(continueButton)continueButton.hidden=true;
       return;
     }
+    title.textContent=`${plan.weekday} — ${session?sessionRoutineName(session):plan.name}`;
+    subtitle.textContent=session?(Array.isArray(session.routine?.muscles)?session.routine.muscles:[]).join(' · '):plan.type==='rest'?plan.message:(plan.muscles||[]).join(' · ');
     const settingsValue=settings();
     if(plan.type==='rest'&&!session){
       const restText=settingsValue.showRestDays ? `${escapeHtml(plan.message)}<br>${escapeHtml((plan.suggestions||[]).join(' · '))}` : 'Día de descanso oculto en ajustes. La recuperación sigue contando.';
@@ -1028,7 +1035,7 @@
       return;
     }
     if(plan.type==='rest'){
-      title.textContent=`${plan.weekday} — ${session.routine?.name||'Entrenamiento libre'}`;
+      title.textContent=`${plan.weekday} — ${sessionRoutineName(session)}`;
       subtitle.textContent=`${plan.name} en tu planificación · entrenamiento opcional.`;
     }
     const exercises=sessionExercises(session,plan);
@@ -1217,7 +1224,7 @@
     });
     if(empty){
       currentQuickExerciseId=null;editingQuickSetId='';quickFormDirty=false;
-      const context=document.getElementById('quickWorkoutContext');if(context)context.textContent=invalid?sessionDataError().message:session?.routine?.name||'Elegí tus ejercicios mientras entrenás.';
+      const context=document.getElementById('quickWorkoutContext');if(context)context.textContent=invalid?sessionDataError().message:session?sessionRoutineName(session):'Elegí tus ejercicios mientras entrenás.';
       const nativeBar=document.getElementById('nativeWorkoutLiveBar');if(nativeBar)nativeBar.hidden=true;
     }
     const pendingDraft=window.APP_DRAFTS?.list?.('gym-set')?.find(item=>item.payload?.date===date&&(source||[]).some(exercise=>(exercise.id||exercise.exerciseId)===item.payload.exerciseId));
@@ -1239,7 +1246,7 @@
     if(!exercise) return;
     currentQuickExerciseId=exercise.id||exercise.exerciseId;
     const context=document.getElementById('quickWorkoutContext');
-    if(context)context.textContent=`${session?.routine?.name||plan.name||'Rutina de hoy'} · Serie ${(exercise.sets?.length||0)+1} de ${exercise.name}`;
+    if(context)context.textContent=`${session?sessionRoutineName(session):plan.name||'Rutina de hoy'} · Serie ${(exercise.sets?.length||0)+1} de ${exercise.name}`;
     const h=history()[exercise.exerciseId]||null;
     const sets=exercise.sets||[];
     const editingSet=sets.find(set=>set.id===editingQuickSetId)||null;
@@ -1355,7 +1362,7 @@
     const bodyweight=!!(exercise?.bodyweight || last?.bodyweight || h?.bodyweight);
     const summary=session?sessionSummary(session):null;
     const effectiveType=session?'workout':plan.type;
-    const routineName=session?(session.routine?.name||'Entrenamiento'):plan.name;
+    const routineName=session?sessionRoutineName(session):plan.name;
     const muscles=session?(Array.isArray(session.routine?.muscles)?session.routine.muscles:[]):(plan.muscles||[]);
     return {
       date,
@@ -1487,7 +1494,6 @@
     }
     session.currentExerciseIndex=insertIndex;
     currentQuickExerciseId=exercise.id;
-    session.routine=session.routine||{name:plan.name,muscles:[],exercises:[]};
     const muscles=new Set([...(session.routine.muscles||[]),exercise.muscle].filter(Boolean));
     session.routine.muscles=[...muscles];
     session.routine.exercises=session.exercises.map(item=>{
@@ -2286,8 +2292,24 @@
     flash('Rutina predeterminada restablecida.');
   }
   function buildWorkoutWidgetState(date=todayStr()){
-    const plan=planForDate(date),session=latestSessionForDate(date),summary=session?sessionSummary(session):null;
-    const routineName=session?(session.routine?.name||'Entrenamiento'):plan.name,effectiveType=session?'workout':plan.type;
+    const session=latestSessionForDate(date);
+    if(invalidSession(session)){
+      const message='No se puede leer este entrenamiento. Abrí la app para revisarlo.';
+      return {
+        schemaVersion:3,status:'invalid-data',type:'unavailable',date,
+        clientVersion:`${window.APP_VERSION_INFO?.version||'2.7.0'}+${Number(window.APP_VERSION_INFO?.build)||0}`,
+        featureFlags:window.APP_FEATURE_FLAGS?.all?.()||{},
+        title:'Entrenamiento no disponible',routineName:'',muscles:[],message,suggestions:[],
+        workoutSession:null,exercises:[],currentExerciseId:'',currentExerciseName:'',currentSets:[],
+        currentExerciseSets:0,currentMuscleSets:0,currentMuscleName:'',completedExercises:0,
+        totalExercises:0,totalSets:0,totalVolume:0,
+        lastComparableSet:null,historicalLoadRecord:null,loadGuidanceSnapshot:null,exerciseLoadGuidance:{},
+        quickLog:{currentExerciseId:'',exerciseName:'',reps:0,weight:0,currentExerciseSets:0,currentMuscleSets:0,hintText:message},
+        progressText:message,lastWidgetActionText:message,updatedAt:new Date().toISOString()
+      };
+    }
+    const plan=planForDate(date),summary=session?sessionSummary(session):null;
+    const routineName=session?sessionRoutineName(session):plan.name,effectiveType=session?'workout':plan.type;
     const generatedAt=new Date().toISOString(),sourceExercises=sessionExercises(session,plan),library=libraryData();
     const exercises=sourceExercises.map(exercise=>exercise.muscleClassificationSnapshot?exercise:captureMuscleClassification(exercise,libraryMatchFor(exercise,library),generatedAt));
     const current=currentExercise(session)||exercises.find(x=>!x.completed)||exercises[0]||null;
@@ -2467,14 +2489,14 @@
         currentMuscleName:current?.muscle||'',
         hintText:quickHint
       },
-      workoutSession:session&&!invalidSession(session)?clone(session):null,
+      workoutSession:session?clone(session):null,
       exerciseHistory:history(),
       progressText:plan.type==='rest'&&!session?restMessage:`${completed}/${total} ejercicios · ${totalSets} series · ${Math.round(s.unit==='lb'?totalVolume*LB_PER_KG:totalVolume).toLocaleString()} ${s.unit}`,
       completedExercises:completed,
       totalExercises:total,
       totalSets,
       totalVolume,
-      status:invalidSession(session)?'sin iniciar':session?.status||'sin iniciar',
+      status:session?.status||'sin iniciar',
       lastNativeMutationAt:previousState.lastNativeMutationAt||null,
       lastNativeMutationSource:previousState.lastNativeMutationSource||'',
       lastWidgetActionText:previousState.lastWidgetActionText||quickHint,
