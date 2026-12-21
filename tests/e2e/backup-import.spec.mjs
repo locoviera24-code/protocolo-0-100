@@ -2,6 +2,33 @@ import {test,expect} from '@playwright/test';
 
 async function clean(page){await page.goto('/index.html');await page.evaluate(async()=>{localStorage.clear();await window.APP_DATA.clearAllData();});await page.goto('/index.html?module=more&view=data');}
 
+test('el render completo actualiza una sola vez el agregado de compatibilidad',async ({page})=>{
+  await page.goto('/index.html');
+  const result=await page.evaluate(async()=>{
+    await window.APP_DATA.ready();
+    await window.WORKOUT_FEATURES.ready();
+    const registry=window.APP_SCHEMA_REGISTRY;
+    const key=registry.getByName('backup','versionedState').key;
+    const sessions=registry.getByName('workout','sessions').key;
+    const saved=[{id:'render-test',date:'2026-07-20',status:'finalizado',routine:{name:'A',muscles:[]},exercises:[]}];
+    window.APP_DATA.write(sessions,saved);
+    const original=Storage.prototype.setItem;
+    let writes=0;
+    try{
+      Storage.prototype.setItem=function(name,value){
+        if(name===key)writes++;
+        return original.call(this,name,value);
+      };
+      window.renderAll();
+    }finally{Storage.prototype.setItem=original;}
+    const snapshot=JSON.parse(localStorage.getItem(key));
+    return {writes,saved,projected:snapshot.workoutSessions,exported:window.buildCompleteBackup().workoutSessions};
+  });
+  expect(result.writes).toBe(1);
+  expect(result.projected).toEqual(result.saved);
+  expect(result.exported).toEqual(result.saved);
+});
+
 test('muestra preview, importa transaccionalmente y permite Deshacer',async ({page})=>{
   await clean(page);
   await page.evaluate(()=>{

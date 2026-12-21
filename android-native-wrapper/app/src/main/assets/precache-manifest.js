@@ -6,8 +6,8 @@ globalThis.PRECACHE_MANIFEST=Object.freeze({
   "required": [
     {
       "url": "./advanced-features.js",
-      "bytes": 65195,
-      "sha256": "caf928968b96c00339a7b133efcdc17118f82e819acea8763aae7660d5b27394"
+      "bytes": 65456,
+      "sha256": "f8d739611d2eb1a60a85df4749a7d435f854f7e3229c406b606d85268946a90d"
     },
     {
       "url": "./app-version.js",
@@ -81,8 +81,8 @@ globalThis.PRECACHE_MANIFEST=Object.freeze({
     },
     {
       "url": "./data/indexeddb.js",
-      "bytes": 44476,
-      "sha256": "58eadba9e92813ea54980aadfbcb4acd74bb8e2c2be808db60a4708874e78e31"
+      "bytes": 44571,
+      "sha256": "5cdfa70bbe8eb1166021711e680e12e6ffaa775e684607c376fa01c8fae10fae"
     },
     {
       "url": "./data/repositories.js",
