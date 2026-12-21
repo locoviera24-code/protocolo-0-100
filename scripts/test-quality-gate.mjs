@@ -97,6 +97,8 @@ assert.equal(checkoutCount,3);
 assert.equal(nonPersistentCheckoutCount,checkoutCount,'Todo checkout debe desactivar credenciales persistentes');
 
 const stepBlock=(source,name)=>source.match(new RegExp(`      - name: ${name}\\r?\\n([\\s\\S]*?)(?=\\r?\\n      - name:|$)`))?.[1]||'';
+const androidSetup=stepBlock(gate,'Configurar Android SDK');
+assert.match(androidSetup,/^          packages: platform-tools\s*$/m,'El setup Android debe evitar el paquete tools que sdkmanager ya no encuentra');
 const jvmStep=stepBlock(gate,'Ejecutar tests JVM Android');
 const junitEvidenceStep=stepBlock(gate,'Conservar resultados JUnit Android');
 const androidBuildStep=stepBlock(gate,'Compilar APK debug y release de prueba');
