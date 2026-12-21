@@ -29,10 +29,12 @@ public final class WorkoutQuickActionReducer {
     public static synchronized Result dispatch(Context context, String rawAction, String source, String deliveryId, String exerciseId) {
         String action = normalize(rawAction);
         if (action.isEmpty()) return Result.unhandled();
+        JSONObject state = WorkoutWidgetUpdateService.readStateJson(context);
+        Result invalid = rejectInvalidContext(state);
+        if (invalid != null) return invalid;
         String safeSource = SOURCE_NOTIFICATION.equals(source) ? SOURCE_NOTIFICATION : SOURCE_WIDGET;
         if (!WorkoutNativeRepository.claimDelivery(context, deliveryId)) return Result.duplicate();
 
-        JSONObject state = WorkoutWidgetUpdateService.readStateJson(context);
         long expectedRevision = WorkoutNativeRepository.revision(state);
         put(state, "_nativeActionSource", safeSource);
         put(state, "_nativeExpectedRevision", expectedRevision);
@@ -60,6 +62,11 @@ public final class WorkoutQuickActionReducer {
 
     public static boolean supports(String rawAction) {
         return !normalize(rawAction).isEmpty();
+    }
+
+    static Result rejectInvalidContext(JSONObject state) {
+        return WorkoutWidgetUpdateService.hasInvalidData(state)
+                ? Result.rejected("invalid-context", "INVALID_PAYLOAD", WorkoutNativeRepository.revision(state)) : null;
     }
 
     private static String normalize(String action) {

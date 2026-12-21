@@ -61,6 +61,10 @@ public final class WorkoutControlNotificationManager {
     }
 
     public static void update(Context context) {
+        if (WorkoutWidgetUpdateService.hasInvalidData(WorkoutWidgetUpdateService.readStateJson(context))) {
+            cancel(context);
+            return;
+        }
         JSONObject nativeSettings = NativeWorkoutControlRepository.nativeSettings(context);
         if (!NativeWorkoutControlRepository.featureEnabled(context, "lockScreenWorkoutControls")
                 || !nativeSettings.optBoolean("showWorkoutOnLockScreen", true)
@@ -81,6 +85,10 @@ public final class WorkoutControlNotificationManager {
     }
 
     public static void notifyTimerFinished(Context context) {
+        if (WorkoutWidgetUpdateService.hasInvalidData(WorkoutWidgetUpdateService.readStateJson(context))) {
+            cancel(context);
+            return;
+        }
         if (!NativeWorkoutControlRepository.featureEnabled(context, "lockScreenWorkoutControls") || !hasPermission(context)) return;
         NotificationManager manager = manager(context);
         if (manager == null) return;
