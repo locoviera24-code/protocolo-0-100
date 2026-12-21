@@ -243,9 +243,13 @@
     if(quarantine&&['corrupt','unsupported'].includes(result.status))scheduleQuarantine(result);
     return result;
   }
+  function valueForRead(result,fallback){
+    // inspectRaw parses fresh JSON on each read. Only raw strings are cached.
+    if(result.status==='valid')return result.value;
+    return clone(result.status==='legacy'?result.value:fallback);
+  }
   function read(key,fallback){
-    const result=readResult(key);
-    return ['valid','legacy'].includes(result.status)?clone(result.value):clone(fallback);
+    return valueForRead(readResult(key),fallback);
   }
   function enqueueMirror(task,operation,key){
     mirrorQueue=mirrorQueue.then(task).catch(error=>{reportError(error,operation,key);});
@@ -306,8 +310,7 @@
     }catch(error){reportError(error,'indexed-read',key);return{status:'corrupt',key,record:recordForKey(key),error:'indexed-read',raw:null};}
   }
   async function readIndexed(key,fallback){
-    const result=await readIndexedResult(key);
-    return ['valid','legacy'].includes(result.status)?clone(result.value):clone(fallback);
+    return valueForRead(await readIndexedResult(key),fallback);
   }
   async function getMeta(id){
     const database=await openDatabase();

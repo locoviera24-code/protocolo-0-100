@@ -124,6 +124,25 @@ test('Workout es primario y recupera una sesión antes de inicializar valores po
   expect(result.status.recoveredCount).toBeGreaterThanOrEqual(1);
 });
 
+test('las lecturas de Workout no comparten objetos con otras lecturas ni con el almacenamiento',async ({page})=>{
+  await clean(page);
+  const result=await page.evaluate(async key=>{
+    const data=window.APP_DATA;
+    const saved=[{id:'independent',date:'2026-07-20',status:'finalizado',exercises:[{sets:[{reps:8}]}]}];
+    data.write(key,saved);
+    await data.flush();
+    const primary=data.read(key),indexed=await data.readIndexed(key);
+    primary[0].exercises[0].sets[0].reps=10;
+    indexed[0].exercises.length=0;
+    return {saved,primary,again:data.read(key),indexedAgain:await data.readIndexed(key),local:JSON.parse(localStorage.getItem(key))};
+  },WORKOUT_KEY);
+  expect(result.primary[0].exercises[0].sets[0].reps).toBe(10);
+  expect(result.saved[0].exercises[0].sets[0].reps).toBe(8);
+  expect(result.again).toEqual(result.saved);
+  expect(result.indexedAgain).toEqual(result.saved);
+  expect(result.local).toEqual(result.saved);
+});
+
 test('Workout reconcilia una escritura compatible pendiente y permite rollback',async ({page})=>{
   await clean(page);
   await page.evaluate(async key=>{

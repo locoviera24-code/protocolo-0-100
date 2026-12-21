@@ -23,6 +23,16 @@ const recipes=registry.getByName('nutrition','recipes').key;
 const versionedState=registry.getByName('backup','versionedState').key;
 
 assert.equal(data.readResult(sessions).status,'missing');
+const fallback=[{exercises:[]}];
+data.read(sessions,fallback)[0].exercises.push({id:'local'});
+assert.deepEqual(fallback,[{exercises:[]}],'La lectura no comparte el fallback del llamador.');
+const saved=[{exercises:[{sets:[{reps:8}]}]}];
+localStorage.setItem(sessions,JSON.stringify(saved));
+const first=data.read(sessions),second=data.read(sessions);
+first[0].exercises[0].sets[0].reps=10;
+assert.deepEqual(second,saved);
+assert.deepEqual(data.read(sessions),saved);
+assert.equal(localStorage.getItem(sessions),JSON.stringify(saved));
 localStorage.setItem(sessions,'[]');
 assert.equal(data.readResult(sessions).status,'valid');
 localStorage.setItem(sessions,'[');

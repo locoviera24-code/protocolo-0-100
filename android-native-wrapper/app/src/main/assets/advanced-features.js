@@ -511,9 +511,12 @@
   }
   window.renderIntegralScore=renderIntegralScore;
   window.renderExperimentalFeaturesData=renderExperimentalFeaturesData;
+  // Nested views share one synchronous snapshot at the end of renderAll.
+  let fullRenderDepth=0;
   function renderAdvancedProgress(){
     if(window.APP_ROUTER?.current?.()?.module==='progress'&&window.PROGRESS_VIEW?.current?.()==='overview')renderIntegralScore();
-    window.PROGRESS_VIEW?.render?.();syncVersionedState();
+    window.PROGRESS_VIEW?.render?.();
+    if(!fullRenderDepth)syncVersionedState();
   }
   window.renderAdvancedProgress=renderAdvancedProgress;
 
@@ -580,7 +583,8 @@
   }
   window.setNutritionView=setNutritionView;
   function renderAdvancedNutrition(){
-    renderCoverage();renderDiagnosis();renderNutritionTrends();renderSavedMeals();renderCustomFoods();renderFdcCachedFoods();syncVersionedState();
+    renderCoverage();renderDiagnosis();renderNutritionTrends();renderSavedMeals();renderCustomFoods();renderFdcCachedFoods();
+    if(!fullRenderDepth)syncVersionedState();
   }
   window.renderAdvancedNutrition=renderAdvancedNutrition;
   window.advancedNutritionTotals=nutrientTotalsForDate;
@@ -646,7 +650,14 @@
   const originalRenderNutrition=renderNutrition;
   renderNutrition=function(){return window.APP_ERROR_BOUNDARY?.guard(()=>{originalRenderNutrition();renderAdvancedNutrition();},{area:'nutrition-render',fatal:true})};
   const originalRenderAll=renderAll;
-  renderAll=function(){return window.APP_ERROR_BOUNDARY?.guard(()=>{originalRenderAll();renderAdvancedProgress();syncVersionedState();},{area:'app-render',fatal:true})};
+  renderAll=function(){
+    return window.APP_ERROR_BOUNDARY?.guard(()=>{
+      fullRenderDepth++;
+      try{originalRenderAll();renderAdvancedProgress();}
+      finally{fullRenderDepth--;}
+      if(!fullRenderDepth)syncVersionedState();
+    },{area:'app-render',fatal:true});
+  };
 
   migrateAdvancedState();
   loadAdvancedTargetFields();
